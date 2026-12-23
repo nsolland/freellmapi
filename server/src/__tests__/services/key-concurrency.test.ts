@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import * as providerTimeout from '../../lib/provider-timeout.js';
 import { initDb } from '../../db/index.js';
 import {
   acquireLease,
@@ -39,6 +40,28 @@ describe('in-flight leases', () => {
     expect(inFlightForKey('groq', 2)).toBe(1);
     expect(inFlightForKey('cerebras', 1)).toBe(1);
     expect(inFlightForKey('groq', 99)).toBe(0);
+  });
+
+  it('resolves a platform timeout once per prune, without caching across sweeps', () => {
+    const now = 10_000_000;
+    vi.stubEnv('PROVIDER_TIMEOUT_GROQ', '0');
+    vi.stubEnv('PROVIDER_TIMEOUT_CEREBRAS', '120000');
+    for (let i = 0; i < 20; i++) {
+      acquireLease('groq', 'm', 1, 100, now);
+      acquireLease('cerebras', 'm', 1, 100, now);
+    }
+    const timeout = vi.spyOn(providerTimeout, 'providerTimeoutMs');
+    try {
+      expect(inFlightForKey('groq', 1, now)).toBe(20);
+      expect(timeout.mock.calls.map(c => c[0]).sort()).toEqual(['cerebras', 'groq']);
+      // No stale policy: a runtime env change takes effect in the next sweep.
+      vi.stubEnv('PROVIDER_TIMEOUT_GROQ', '120000');
+      expect(inFlightForKey('groq', 1, now + 31 * 60 * 1000)).toBe(0);
+      expect(inFlightForKey('cerebras', 1, now + 31 * 60 * 1000)).toBe(0);
+    } finally {
+      timeout.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it('release frees the slot and is idempotent', () => {

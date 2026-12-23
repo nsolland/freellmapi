@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@freellmapi/shared/types.js';
 import { initDb } from '../../db/index.js';
 import {
@@ -8,6 +8,7 @@ import {
   resolveCompressionMode,
   setCompressionConfig,
 } from '../../services/compression/config.js';
+import * as preservation from '../../services/compression/preservation.js';
 import { checkFidelity } from '../../services/compression/fidelity-gate.js';
 import {
   extractProtectedValues,
@@ -387,6 +388,20 @@ describe('compression engines', () => {
   // roughly 2-3x, so it gets the same slack as a laptop. The uninstrumented
   // matrix leg still holds the exact caps.
   const slack = process.env.CI && process.env.COVERAGE !== '1' ? 1 : 3;
+
+  it('does not scan protected spans when the lite whitespace transform is a no-op', () => {
+    const scan = vi.spyOn(preservation, 'transformUnprotectedText');
+    try {
+      const content = 'plain row with metric 123 and `protected code`\n'.repeat(100) + 'tail';
+      const result = compressRequest([msg('tool', content)], {
+        config: config('lossless'), recordStats: false,
+      });
+      expect(result.messages[0].content).toBe(content);
+      expect(scan).not.toHaveBeenCalled();
+    } finally {
+      scan.mockRestore();
+    }
+  });
 
   it('stays within the 100 KB synchronous performance budget', () => {
     const payload = `${'plain status line without protected tokens\n'.repeat(2_500)}tail`;

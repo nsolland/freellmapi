@@ -97,8 +97,17 @@ function leaseMaxAgeMs(platform: string): number {
 
 function pruneLeases(now: number): void {
   if (leases.size === 0) return;
+  // The timeout policy is platform-wide, not lease-wide. Resolve once per
+  // platform in this synchronous sweep. Do not retain the map between sweeps:
+  // env overrides (including disabled timeouts) must still take effect.
+  const maxAgeByPlatform = new Map<string, number>();
   for (const [id, lease] of leases) {
-    if (now - lease.createdAt > leaseMaxAgeMs(lease.platform)) leases.delete(id);
+    let maxAge = maxAgeByPlatform.get(lease.platform);
+    if (maxAge === undefined) {
+      maxAge = leaseMaxAgeMs(lease.platform);
+      maxAgeByPlatform.set(lease.platform, maxAge);
+    }
+    if (now - lease.createdAt > maxAge) leases.delete(id);
   }
 }
 

@@ -101,6 +101,10 @@ function jsonArrayCandidates(text: string): ArrayCandidate[] {
 }
 
 function compactText(text: string, minRows: number): { text: string; tables: number } {
+  // A table needs a closed array containing object rows. Plain text,
+  // unmatched array openers and empty arrays cannot encode a table; avoid
+  // allocating a structural stack and candidates for those inputs.
+  if (!text.includes('[') || !text.includes(']') || !text.includes('{')) return { text, tables: 0 };
   const candidates = jsonArrayCandidates(text);
   let output = text;
   let tables = 0;
