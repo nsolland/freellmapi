@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
+import dns from 'node:dns';
 import http from 'http';
 import https from 'https';
 import {
@@ -677,9 +678,30 @@ describe('local and LAN destinations bypass the proxy (#951)', () => {
 
   for (const [label, url] of directCases) {
     it(`sends ${label} direct`, async () => {
+      // The network calls are already stubbed. Resolve reserved localhost
+      // names explicitly too: libc/DNS configuration need not implement
+      // wildcard .localhost in offline or minimal runner environments.
+      const hostname = new URL(url).hostname.replace(/\.$/, '');
+      if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
+        vi.spyOn(dns.promises, 'lookup').mockResolvedValue([
+          { address: '127.0.0.1', family: 4 },
+        ] as any);
+      }
       expect(await routeOf(url)).toBe('direct');
     });
   }
+
+  it('still rejects localhost names with unclassifiable or forbidden DNS answers', async () => {
+    const lookup = vi.spyOn(dns.promises, 'lookup');
+    const fetchSpy = vi.spyOn(global, 'fetch');
+    lookup.mockRejectedValueOnce(new Error('ENOTFOUND'));
+    await expect(proxyFetch('http://ollama.localhost:11434/api/chat', {}, 'custom'))
+      .rejects.toThrow(/could not resolve/);
+    lookup.mockResolvedValueOnce([{ address: '169.254.169.254', family: 4 }] as any);
+    await expect(proxyFetch('http://ollama.localhost:11434/api/chat', {}, 'custom'))
+      .rejects.toThrow(/cloud metadata/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 
   it('still routes a public destination through the SOCKS proxy', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch');

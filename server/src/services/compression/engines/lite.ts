@@ -23,6 +23,10 @@ const liteEngine: CompressionEngine = {
         }
         seenSystem.add(content);
       }
+      // Masking protected spans cannot create whitespace runs: each span
+      // becomes a non-whitespace marker. If neither rewrite can match the
+      // original, protected-span collection and restoration are a no-op.
+      if (!/[ \t]+$/m.test(content) && !/\n[ \t]*\n(?:[ \t]*\n)+/.test(content)) return [message];
       const next = transformUnprotectedText(content, part => part
         .replace(/[ \t]+$/gm, '')
         .replace(/\n[ \t]*\n(?:[ \t]*\n)+/g, '\n\n'));
