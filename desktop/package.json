@@ -37,8 +37,8 @@
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.0.0",
     "electron": "^42.11.16",
-    "electron-builder": "^25.1.8",
-    "esbuild": "^0.24.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
     "js-yaml": "^4.3.2",
     "typescript": "^5.8.0",
     "vitest": "^5.1.2"
